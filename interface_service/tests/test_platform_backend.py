@@ -16,11 +16,11 @@ class FakeOrchestratorService:
         self.loaded: list[str] = []
         self.started: list[str] = []
 
-    def LoadProcessSource(self, Source):
+    def LoadProcessSource(self, Source, NamePrefix):
         if self.load_error is not None:
             raise self.load_error
         self.loaded.append(Source)
-        return SimpleNamespace(Name="P1")
+        return SimpleNamespace(Name=f"{NamePrefix}1")
 
     def StartProcess(self, ProcessName):
         self.started.append(ProcessName)
@@ -59,7 +59,7 @@ def test_starts_when_configured(tmp_path):
     service = FakeOrchestratorService(["Finished"])
     backend = make_backend(tmp_path, service, start_processes=True)
     asyncio.run(backend._execute_process("", process_file(tmp_path)))
-    assert service.started == ["P1"]
+    assert service.started == ["WashOptimization1"]
 
 
 def test_load_failure(tmp_path):

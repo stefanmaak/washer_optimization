@@ -12,6 +12,9 @@ from interface_service.models import TestRequest
 from interface_service.name_pool import NamePool
 from interface_service.process_generation import ProcessParameters, generate_process_source
 
+PROCESS_NAME_PREFIX = "WashOptimization"
+"""The orchestrator names the processes this prefix followed by its process number, e.g. WashOptimization3."""
+
 logger = logging.getLogger(__name__)
 
 
@@ -81,7 +84,7 @@ class PlatformBackend(Backend):
         service = self._orchestrator_client().LabOrchestratorService
         if not hasattr(service, "LoadProcessSource"):
             raise RuntimeError("the orchestrator has no LoadProcessSource command yet, update laborchestrator there")
-        name = service.LoadProcessSource(Source=source).Name
+        name = service.LoadProcessSource(Source=source, NamePrefix=PROCESS_NAME_PREFIX).Name
         logger.info("added the process to the orchestrator as %s", name)
         return name
 

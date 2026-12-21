@@ -27,7 +27,8 @@ The service saves each protocol on the BlueWasher's SiLA server, which it finds 
 directly instead, e.g. from another PC, pass `--bluewasher-address 10.10.0.110:50054`.
 
 The service sends each generated process to the orchestrator as source code (SiLA command `LoadProcessSource`), so
-it can run on any PC that reaches the orchestrator. The orchestrator needs a laborchestrator version with that command.
+it can run on any PC that reaches the orchestrator. The orchestrator needs a laborchestrator version with that command
+(and its `NamePrefix` parameter): the processes appear there as WashOptimization1, WashOptimization2, ...
 The generated processes only import pythonLab, so nothing of this package has to be installed there. A copy of each
 process is kept locally in `<data-dir>/images/<run_id>/process.py`.
 
