@@ -163,6 +163,17 @@ def run_summary_figure(runs: list[SimRun]) -> go.Figure:
     return fig
 
 
+def mock_chris_state(mock_chris: MockChris) -> str:
+    return f"mock Chris {'running' if mock_chris.running else 'stopped'} ({mock_chris.submitted} tests sent)"
+
+
+def mock_chris_error(mock_chris: MockChris) -> str:
+    return f"stopped because {mock_chris.error}" if mock_chris.error else ""
+
+
+ERROR_STYLE = dict(color="#c62828", fontWeight="bold")
+
+
 SPEED_BUTTON = dict(fontSize="18px", width="36px")
 
 
@@ -177,6 +188,7 @@ def create_gui(lab: SimLab, mock_chris: MockChris) -> Dash:
                     html.H3("Washing optimization – simulated cage2", style=dict(margin="0")),
                     html.Button(id="start-stop", n_clicks=0, style=dict(fontSize="16px", padding="4px 16px")),
                     html.Span(id="state"),
+                    html.Span(id="mock-chris-error", style=ERROR_STYLE),
                     html.Span(style=dict(marginLeft="auto"), children=[
                         html.Button("−", id="slower", n_clicks=0, style=SPEED_BUTTON),
                         html.Span(id="speed", style=dict(display="inline-block", width="80px", textAlign="center")),
@@ -214,15 +226,16 @@ def create_gui(lab: SimLab, mock_chris: MockChris) -> Dash:
     @app.callback(
         Output("start-stop", "children"),
         Output("state", "children"),
+        Output("mock-chris-error", "children"),
         Output("gantt", "figure"),
         Input("tick", "n_intervals"),
     )
     def update_execution(_n):
         now = lab.clock.now()
-        state = f"mock Chris {'running' if mock_chris.running else 'stopped'} ({mock_chris.submitted} tests sent)"
+        state = mock_chris_state(mock_chris)
         state += f", {lab.active_runs} runs active" + (", rescheduling" if lab.scheduling else "")
         label = "Stop mock Chris" if mock_chris.running else "Start mock Chris"
-        return label, state, gantt_figure(lab.gantt_bars(FADE), now)
+        return label, state, mock_chris_error(mock_chris), gantt_figure(lab.gantt_bars(FADE), now)
 
     @app.callback(
         Output("coverage", "figure"),
@@ -252,6 +265,7 @@ def create_analysis_gui(analysis: MockAnalysis, mock_chris: MockChris) -> Dash:
                     html.H3("Washing optimization – cage2 with mock analysis", style=dict(margin="0")),
                     html.Button(id="start-stop", n_clicks=0, style=dict(fontSize="16px", padding="4px 16px")),
                     html.Span(id="state"),
+                    html.Span(id="mock-chris-error", style=ERROR_STYLE),
                 ],
             ),
             dcc.Graph(id="coverage"),
@@ -266,12 +280,17 @@ def create_analysis_gui(analysis: MockAnalysis, mock_chris: MockChris) -> Dash:
         mock_chris.set_running(not mock_chris.running)
         return no_update
 
-    @app.callback(Output("start-stop", "children"), Output("state", "children"), Input("tick", "n_intervals"))
+    @app.callback(
+        Output("start-stop", "children"),
+        Output("state", "children"),
+        Output("mock-chris-error", "children"),
+        Input("tick", "n_intervals"),
+    )
     def update_state(_n):
-        state = f"mock Chris {'running' if mock_chris.running else 'stopped'} ({mock_chris.submitted} tests sent)"
+        state = mock_chris_state(mock_chris)
         state += f", {analysis.active_runs} runs on the platform"
         label = "Stop mock Chris" if mock_chris.running else "Start mock Chris"
-        return label, state
+        return label, state, mock_chris_error(mock_chris)
 
     @app.callback(
         Output("coverage", "figure"),

@@ -40,8 +40,9 @@ washing_interface_service --max-washes 8 --mock-analysis
 Like above, the tests run on the real orchestrator and BlueWasher. In addition, a GUI on port 8050 (`--gui-port`)
 has a Start/Stop button for mock Chris, which sends random protocols whenever a slot is free. Once a process has
 finished, the wash model computes what the squids would have measured and the GUI plots it. Mock Chris stays within
-`--max-washes` and spins at most 2000 rpm (`--mock-chris-max-rpm`). There is no Gantt chart: the orchestrator's GUI
-shows the execution.
+`--max-washes` and spins at most 2000 rpm (`--mock-chris-max-rpm`). When a run fails, mock Chris stops instead of
+sending a new test and the GUI shows the error in red; press Start to continue. There is no Gantt chart: the
+orchestrator's GUI shows the execution.
 
 ### Simulated cage2
 
