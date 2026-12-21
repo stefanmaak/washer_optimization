@@ -38,4 +38,6 @@ class SimSettings:
     """Seed of the wash model noise and of mock Chris."""
     service_url: str = "http://localhost:8100"
     """Where mock Chris reaches the interface service."""
+    mock_chris_max_rpm: int = 3500
+    """Highest rotor speed in the protocols of mock Chris."""
     wash_model: WashModelParameters = field(default_factory=WashModelParameters)

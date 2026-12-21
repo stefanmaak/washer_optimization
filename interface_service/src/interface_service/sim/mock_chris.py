@@ -14,9 +14,14 @@ from bluewasher_sila.hardware_comm.commands import Centrifugation, Dispense, Pri
 
 logger = logging.getLogger(__name__)
 
+MIN_RPM = 400
+MAX_RPM = 3500
+MIN_WASHES = 5
+MAX_WASHES = 12
 
-def random_protocol(rng: random.Random) -> str:
-    """One washing round: optionally prime, then one dispense and 1-2 spins."""
+
+def random_protocol(rng: random.Random, max_rpm: int = MAX_RPM) -> str:
+    """One washing round: optionally prime, then one dispense and 1-2 spins of at most max_rpm."""
     channel = rng.randint(0, 6)
     steps = []
     if rng.random() < 0.3:
@@ -25,23 +30,34 @@ def random_protocol(rng: random.Random) -> str:
     for _ in range(rng.randint(1, 2)):
         steps.append(Centrifugation(
             duration_in_ms=rng.randint(1, 20) * 1000,
-            rpm=rng.choice([-1, 1]) * rng.randrange(400, 3501, 50),
+            rpm=rng.choice([-1, 1]) * rng.randrange(MIN_RPM, max_rpm + 1, 50),
             acceleration=rng.randrange(200, 1501, 100),
             deceleration=rng.randrange(200, 1001, 100),
         ))
     return "\n".join(program_to_str_list(steps))
 
 
-def random_test(rng: random.Random) -> dict:
-    n_washes = rng.randint(5, 12)
+def random_test(rng: random.Random, max_washes: int = MAX_WASHES, max_rpm: int = MAX_RPM) -> dict:
+    n_washes = rng.randint(min(MIN_WASHES, max_washes), max_washes)
     coverage_checks = sorted(w for w in range(1, n_washes) if rng.random() < 0.3)
-    return dict(protocol=random_protocol(rng), n_washes=n_washes, coverage_checks=coverage_checks)
+    return dict(protocol=random_protocol(rng, max_rpm), n_washes=n_washes, coverage_checks=coverage_checks)
 
 
 class MockChris:
-    def __init__(self, service_url: str, poll_interval: float = 0.25, seed: int | None = None):
+    def __init__(
+        self,
+        service_url: str,
+        poll_interval: float = 0.25,
+        seed: int | None = None,
+        max_washes: int = MAX_WASHES,
+        max_rpm: int = MAX_RPM,
+    ):
+        if max_rpm < MIN_RPM:
+            raise ValueError(f"max_rpm must be at least {MIN_RPM}")
         self.service_url = service_url
         self.poll_interval = poll_interval
+        self.max_washes = max_washes
+        self.max_rpm = max_rpm
         self.rng = random.Random(seed)
         self.submitted = 0
         self._running = threading.Event()
@@ -80,7 +96,7 @@ class MockChris:
         for _ in range(response.json()["free"]):
             if not self.running:
                 return
-            test = random_test(self.rng)
+            test = random_test(self.rng, self.max_washes, self.max_rpm)
             response = http.post("/tests", json=test)
             response.raise_for_status()
             self.submitted += 1

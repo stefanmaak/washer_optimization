@@ -55,3 +55,10 @@ def test_unknown_and_unfinished_run(client):
     assert client.get("/tests/nope").status_code == 404
     run_id = client.post("/tests", json={"protocol": "p", "n_washes": 100, "coverage_checks": []}).json()["run_id"]
     assert client.get(f"/tests/{run_id}/result").status_code == 409
+
+
+def test_max_washes(tmp_path):
+    settings = Settings(data_dir=tmp_path, mode="dummy", max_washes=8, dummy_seconds_per_wash=0.01)
+    with TestClient(create_app(settings)) as c:
+        assert c.post("/tests", json={"protocol": "p", "n_washes": 9, "coverage_checks": []}).status_code == 422
+        assert c.post("/tests", json={"protocol": "p", "n_washes": 8, "coverage_checks": []}).status_code == 201

@@ -18,7 +18,12 @@ def test_generated_source():
     source = generate_process_source("abc123", request, PARAMS)
     ast.parse(source)
 
-    assert "class WashOpt_abc123(WashingProcess)" in source
+    assert "class WashOpt_abc123(PLProcess)" in source
+    # the orchestrator gets the source without this package: only pythonLab may be imported
+    imports = [n for n in ast.walk(ast.parse(source)) if isinstance(n, (ast.Import, ast.ImportFrom))]
+    assert all(
+        (n.module if isinstance(n, ast.ImportFrom) else n.names[0].name).startswith("pythonlab") for n in imports
+    )
     assert "self.plate.set_start_position(self.hotel2, 1)" in source
     assert "n_washes = 3" in source
     # 0 is done unconditionally before the loop, the last wash is always checked

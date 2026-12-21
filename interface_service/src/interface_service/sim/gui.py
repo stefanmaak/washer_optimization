@@ -1,5 +1,7 @@
-"""Dash GUI of the simulated cage2: start/stop of mock Chris, Gantt chart of the execution, coverage of all runs and
-means per run."""
+"""Dash GUIs with start/stop of mock Chris, coverage of all runs and means per run.
+
+The GUI of the simulated cage2 also shows the Gantt chart of the execution. The analysis GUI (tests on the real
+cage2 with mock analysis) does not: the orchestrator's GUI shows the execution there."""
 
 import colorsys
 import logging
@@ -12,6 +14,7 @@ import plotly.graph_objects as go
 from dash import Dash, Input, Output, State, ctx, dcc, html, no_update
 
 from interface_service.sim.lab import GanttBar, SimLab, SimRun
+from interface_service.sim.mock_analysis import MockAnalysis
 from interface_service.sim.mock_chris import MockChris
 from interface_service.sim.settings import SimSettings
 
@@ -20,6 +23,7 @@ logger = logging.getLogger(__name__)
 N_COLORS = 40
 FADE = 2.0  # seconds (real time) in which finished runs fade out of the Gantt chart
 REFRESH_MS = 250
+ANALYSIS_REFRESH_MS = 1000
 SPEEDS = [0.25, 0.5, 1, 2, 4, 8, 16]
 MAX_NON_EMPTY_WELLS = 10  # washes leaving more wells not emptied are crossed out
 # as in cage2's orchestrator config (lab_adaption/config.py)
@@ -237,8 +241,64 @@ def create_gui(lab: SimLab, mock_chris: MockChris) -> Dash:
     return app
 
 
+def create_analysis_gui(analysis: MockAnalysis, mock_chris: MockChris) -> Dash:
+    app = Dash(__name__, title="Washing optimization (cage2, mock analysis)")
+    app.layout = html.Div(
+        style=dict(fontFamily="sans-serif", margin="10px 20px"),
+        children=[
+            html.Div(
+                style=dict(display="flex", alignItems="center", gap="16px"),
+                children=[
+                    html.H3("Washing optimization – cage2 with mock analysis", style=dict(margin="0")),
+                    html.Button(id="start-stop", n_clicks=0, style=dict(fontSize="16px", padding="4px 16px")),
+                    html.Span(id="state"),
+                ],
+            ),
+            dcc.Graph(id="coverage"),
+            dcc.Graph(id="summary"),
+            dcc.Interval(id="tick", interval=ANALYSIS_REFRESH_MS),
+            dcc.Store(id="coverage-version", data=-1),
+        ],
+    )
+
+    @app.callback(Output("start-stop", "n_clicks"), Input("start-stop", "n_clicks"), prevent_initial_call=True)
+    def toggle(_clicks):
+        mock_chris.set_running(not mock_chris.running)
+        return no_update
+
+    @app.callback(Output("start-stop", "children"), Output("state", "children"), Input("tick", "n_intervals"))
+    def update_state(_n):
+        state = f"mock Chris {'running' if mock_chris.running else 'stopped'} ({mock_chris.submitted} tests sent)"
+        state += f", {analysis.active_runs} runs on the platform"
+        label = "Stop mock Chris" if mock_chris.running else "Start mock Chris"
+        return label, state
+
+    @app.callback(
+        Output("coverage", "figure"),
+        Output("summary", "figure"),
+        Output("coverage-version", "data"),
+        Input("tick", "n_intervals"),
+        State("coverage-version", "data"),
+    )
+    def update_coverage(_n, shown_version):
+        if analysis.version == shown_version:
+            return no_update, no_update, no_update
+        version = analysis.version
+        runs = analysis.runs_snapshot()
+        return coverage_figure(runs), run_summary_figure(runs), version
+
+    return app
+
+
 def start_gui(lab: SimLab, mock_chris: MockChris, settings: SimSettings) -> None:
-    app = create_gui(lab, mock_chris)
+    _serve(create_gui(lab, mock_chris), settings)
+
+
+def start_analysis_gui(analysis: MockAnalysis, mock_chris: MockChris, settings: SimSettings) -> None:
+    _serve(create_analysis_gui(analysis, mock_chris), settings)
+
+
+def _serve(app: Dash, settings: SimSettings) -> None:
     thread = threading.Thread(
         target=app.run,
         kwargs=dict(host=settings.gui_host, port=settings.gui_port, debug=False),
@@ -246,4 +306,4 @@ def start_gui(lab: SimLab, mock_chris: MockChris, settings: SimSettings) -> None
         daemon=True,
     )
     thread.start()
-    logger.info("simulation GUI on http://localhost:%d", settings.gui_port)
+    logger.info("GUI on http://localhost:%d", settings.gui_port)

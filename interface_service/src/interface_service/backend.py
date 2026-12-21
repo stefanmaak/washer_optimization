@@ -36,6 +36,7 @@ class PlatformBackend(Backend):
         self.settings = settings
         self.names = NamePool(settings.protocol_names)
         self._bluewasher = None
+        self._orchestrator = None
 
     async def execute(self, run_id: str, request: TestRequest, out_dir: Path) -> list[tuple[int, Path]]:
         name = self.names.acquire()
@@ -59,8 +60,64 @@ class PlatformBackend(Backend):
         return await self._execute_process(source, out_dir)
 
     async def _execute_process(self, source: str, out_dir: Path) -> list[tuple[int, Path]]:
-        """Add the process to the orchestrator, wait until it has ended, collect the images."""
-        raise NotImplementedError("orchestrator integration not implemented yet")
+        """Add the process to the orchestrator, start it unless configured otherwise, wait until it has finished.
+
+        The source code is sent to the orchestrator, so it can run on another computer. out_dir/process.py is only the
+        local copy for the records.
+        """
+        name = await asyncio.to_thread(self._add_process, source)
+        if self.settings.start_processes:
+            await asyncio.to_thread(self._orchestrator_client().LabOrchestratorService.StartProcess, ProcessName=name)
+            logger.info("started orchestrator process %s", name)
+        else:
+            logger.info("orchestrator process %s added, waiting for it to be started by hand", name)
+        await self._wait_until_finished(name)
+        # TODO: collect the coverage images from the squid
+        logger.warning("orchestrator process %s finished; image collection is not implemented yet", name)
+        return []
+
+    def _add_process(self, source: str) -> str:
+        """Returns the name the orchestrator gave the process."""
+        service = self._orchestrator_client().LabOrchestratorService
+        if not hasattr(service, "LoadProcessSource"):
+            raise RuntimeError("the orchestrator has no LoadProcessSource command yet, update laborchestrator there")
+        name = service.LoadProcessSource(Source=source).Name
+        logger.info("added the process to the orchestrator as %s", name)
+        return name
+
+    async def _wait_until_finished(self, name: str) -> None:
+        from sila2.framework import SilaError
+
+        last = None
+        while True:
+            try:
+                status = await asyncio.to_thread(
+                    self._orchestrator_client().LabOrchestratorService.GetStatus, ProcessName=name
+                )
+                status = status.ProcessStatus
+            except SilaError as e:
+                # raised by the orchestrator, e.g. the process was removed in its GUI
+                raise RuntimeError(f"orchestrator process {name}: {e}") from e
+            except Exception as e:  # connection problems: keep trying, the process goes on without the service
+                logger.warning("status of orchestrator process %s not available: %r", name, e)
+                status = None
+            if status is not None and status != last:
+                logger.info("orchestrator process %s is %s", name, status)
+                last = status
+            if status == "Finished":
+                return
+            if status == "Error":
+                raise RuntimeError(f"orchestrator process {name} ended with an error")
+            await asyncio.sleep(self.settings.status_poll_interval)
+
+    def _orchestrator_client(self):
+        if self._orchestrator is None:
+            from sila2.client import SilaClient
+
+            self._orchestrator = SilaClient(
+                self.settings.orchestrator_host, self.settings.orchestrator_port, insecure=True
+            )
+        return self._orchestrator
 
     def _process_parameters(self, protocol_name: str) -> ProcessParameters:
         """Each protocol name has its own plate position in Hotel2 and its own squid."""
@@ -79,10 +136,22 @@ class PlatformBackend(Backend):
         if self._bluewasher is None:
             from sila2.client import SilaClient
 
-            self._bluewasher = SilaClient.discover(
-                server_name=self.settings.bluewasher_server_name, insecure=True, timeout=10
-            )
+            if self.settings.bluewasher_address is not None:
+                host, port = parse_address(self.settings.bluewasher_address)
+                self._bluewasher = SilaClient(host, port, insecure=True)
+            else:
+                self._bluewasher = SilaClient.discover(
+                    server_name=self.settings.bluewasher_server_name, insecure=True, timeout=10
+                )
         return self._bluewasher
+
+
+def parse_address(address: str) -> tuple[str, int]:
+    """host:port -> (host, port)"""
+    host, sep, port = address.rpartition(":")
+    if not sep or not host or not port.isdigit():
+        raise ValueError(f"expected host:port, got {address!r}")
+    return host, int(port)
 
 
 def protocol_lines(protocol: str) -> list[str]:

@@ -16,7 +16,9 @@ class Settings:
     protocol_name_prefix: str = "washopt"
     """Protocols are stored on the BlueWasher as <prefix>_0 .. <prefix>_<max_parallel - 1>."""
     bluewasher_server_name: str = "BlueWasher"
-    """SiLA server name used to discover the BlueWasher server."""
+    """SiLA server name used to discover the BlueWasher server (when bluewasher_address is not set)."""
+    bluewasher_address: str | None = None
+    """host:port of the BlueWasher SiLA server. Default: find it by discovery."""
     start_positions: list[int] | None = None
     """Hotel2 position of the plate for each protocol name (same order). Default: 0 .. max_parallel - 1."""
     squids: list[str] | None = None
@@ -27,6 +29,18 @@ class Settings:
     """Squid protocol imaging the cell coverage."""
     squid_project: str = "washing_optimization"
     """Squid project the images are stored under."""
+    orchestrator_host: str = "10.10.0.110"
+    """Address of the orchestrator's SiLA server (LabOrchestratorService)."""
+    orchestrator_port: int = 50099
+    start_processes: bool = False
+    """Start the added processes on the orchestrator. If False they are only added and started by hand in its GUI."""
+    status_poll_interval: float = 10.0
+    """Seconds between two process status requests to the orchestrator."""
+    max_washes: int | None = None
+    """Largest n_washes accepted per test. None: no limit."""
+    mock_analysis: bool = False
+    """Mode platform only: after each process, compute the measurements with the wash model and show them in a GUI
+    with mock Chris (settings in sim)."""
     mode: Literal["platform", "sim", "dummy"] = "platform"
     """platform: real cage2, sim: simulated cage2 with GUI, dummy: minimal backend for unit tests."""
     sim: SimSettings = field(default_factory=SimSettings)

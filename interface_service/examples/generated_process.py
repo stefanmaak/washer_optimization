@@ -3,12 +3,31 @@
 Example for test(protocol=..., n_washes=3, coverage_checks=[1]) using protocol name washopt_0 (and Squid1).
 """
 
-from interface_service.process_base import WashingProcess
+from pythonlab.process import PLProcess
+from pythonlab.resource import LabwareResource
+from pythonlab.resources.services.labware_storage import LabwareStorageResource
+from pythonlab.resources.services.microscope import MicroscopeServiceResource
+from pythonlab.resources.services.moving import MoverServiceResource
+from pythonlab.resources.services.washer_dispenser import WasherDispenserServiceResource
 
 
-class WashOpt_abc123(WashingProcess):
+class WashOpt_abc123(PLProcess):
+    """Devices named like in cage2's platform config and the one lidded plate of the test."""
+
     def __init__(self):
-        super().__init__(process_name='WashOpt_abc123')
+        self.name = 'WashOpt_abc123'
+        super().__init__(priority=7)
+
+    def create_resources(self):
+        self.hotel2 = LabwareStorageResource(proc=self, name="Hotel2")
+        self.fridge = LabwareStorageResource(proc=self, name="Fridge")
+        self.robot_arm = MoverServiceResource(proc=self, name="PFonRail")
+        self.bluewasher = WasherDispenserServiceResource(proc=self, name="BlueWasher")
+        # Squid3 is not used
+        self.squid1 = MicroscopeServiceResource(proc=self, name="Squid1")
+        self.squid2 = MicroscopeServiceResource(proc=self, name="Squid2")
+        self.squid4 = MicroscopeServiceResource(proc=self, name="Squid4")
+        self.plate = LabwareResource(proc=self, name=f"{self.name}_plate", lidded=True, filled=False)
 
     def init_service_resources(self):
         super().init_service_resources()

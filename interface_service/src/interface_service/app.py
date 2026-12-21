@@ -45,7 +45,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/tests", status_code=status.HTTP_201_CREATED)
     def submit_test(test: TestRequest, request: Request) -> SubmitResponse:
-        """Submit a test. Rejected with 409 if the platform has no free capacity."""
+        """Submit a test. Rejected with 409 if the platform has no free capacity and with 422 if n_washes is above
+        the configured maximum."""
+        if settings.max_washes is not None and test.n_washes > settings.max_washes:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_ENTITY, f"n_washes must not exceed {settings.max_washes}"
+            )
         runner: Runner = request.app.state.runner
         if runner.free_slots() == 0:
             raise HTTPException(status.HTTP_409_CONFLICT, "no free capacity, check GET /capacity")
@@ -85,10 +90,27 @@ def _create_backend(settings: Settings) -> Backend:
         from interface_service.sim.backend import SimBackend
         from interface_service.sim.gui import start_gui
         from interface_service.sim.lab import SimLab
-        from interface_service.sim.mock_chris import MockChris
 
         lab = SimLab(settings.sim, settings.empty_check_protocol, settings.coverage_check_protocol)
         lab.start()
-        start_gui(lab, MockChris(settings.sim.service_url, seed=settings.sim.seed), settings.sim)
+        start_gui(lab, _mock_chris(settings), settings.sim)
         return SimBackend(settings, lab)
+    if settings.mock_analysis:
+        from interface_service.sim.gui import start_analysis_gui
+        from interface_service.sim.mock_analysis import MockAnalysis, MockAnalysisBackend
+
+        analysis = MockAnalysis(settings.sim.wash_model, seed=settings.sim.seed)
+        start_analysis_gui(analysis, _mock_chris(settings), settings.sim)
+        return MockAnalysisBackend(settings, analysis)
     return PlatformBackend(settings)
+
+
+def _mock_chris(settings: Settings):
+    from interface_service.sim.mock_chris import MAX_WASHES, MockChris
+
+    return MockChris(
+        settings.sim.service_url,
+        seed=settings.sim.seed,
+        max_washes=settings.max_washes or MAX_WASHES,
+        max_rpm=settings.sim.mock_chris_max_rpm,
+    )
